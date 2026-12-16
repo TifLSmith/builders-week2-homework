@@ -24,14 +24,27 @@ def to_iso(match):
     return datetime.strptime(match.group(0), "%B %d, %Y").strftime("%Y-%m-%d")
 
 
+# Words that mark a date as a deadline or sale date, not the event itself.
+DEADLINE_WORDS = re.compile(
+    r"\b(rsvp|presale|pre-sale|lottery|by|closes?|deadline|due|register|registration|"
+    r"sign[- ]?up|tickets? (?:go )?on sale|on sale|until|no later than)\b",
+    re.IGNORECASE,
+)
+
+
 def extract_event_date(text):
     """Return the event date as 'YYYY-MM-DD', or None if the notice has no event date.
 
-    BUG: this returns the first date in the text, even when that date is a deadline.
+    Each date is judged by the words just before it in its own sentence: if
+    those words say RSVP, presale, by, closes, deadline, etc., the date is a
+    deadline and is skipped. The first date that isn't a deadline is the event.
     """
-    match = re.search(DATE_PATTERN, text)
-    if match:
-        return to_iso(match)
+    for match in re.finditer(DATE_PATTERN, text):
+        # Look back from the date to the start of its sentence.
+        sentence_start = max(text.rfind(". ", 0, match.start()), text.rfind("\n", 0, match.start())) + 1
+        lead_in = text[sentence_start:match.start()]
+        if not DEADLINE_WORDS.search(lead_in):
+            return to_iso(match)
     return None
 
 
